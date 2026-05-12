@@ -1,0 +1,56 @@
+# -*- coding: utf-8 -*-
+# GNet game launcher: pick target by sys.argv[1]
+# Two TARGET types:
+#   - string: passed to xbmc.executebuiltin (Kodi RunAddon path)
+#   - list:   exec'd via subprocess.Popen, detached, Kodi will be stopped by the script
+import sys
+import subprocess
+import xbmc
+
+TARGETS = {
+    # Standalone game addons
+    'cannonball': 'RunAddon(game.libretro.cannonball)',
+    'cavestory':  'RunAddon(game.libretro.nx)',
+    # GBA via mGBA core
+    'tgr':        'RunAddon(game.libretro.mgba,/storage/roms/gba/Top Gear Rally (USA).gba)',
+    'mariokart':  'RunAddon(game.libretro.mgba,/storage/roms/gba/Mario Kart - Super Circuit (USA).gba)',
+    'smwgba':     'RunAddon(game.libretro.mgba,/storage/roms/gba/Super Mario Advance 2 - Super Mario World (USA).gba)',
+    'emerald':    'RunAddon(game.libretro.mgba,/storage/roms/gba/Pokemon Emerald (USA).gba)',
+    'pacman':     'RunAddon(game.libretro.mgba,/storage/roms/gba/Pac-Man Collection (USA).gba)',
+    'warioware':  'RunAddon(game.libretro.mgba,/storage/roms/gba/WarioWare Inc - Mega Microgames (USA).gba)',
+    # GBC via Gambatte core
+    'tetris':     'RunAddon(game.libretro.gambatte,/storage/roms/gbc/Tetris DX (World).gbc)',
+    # SNES via snes9x core
+    'smw':        'RunAddon(game.libretro.snes9x,/storage/roms/snes/Super Mario World (USA).sfc)',
+    'sf2t':       'RunAddon(game.libretro.snes9x,/storage/roms/snes/Street Fighter II Turbo (USA).sfc)',
+    # PS1 via pcsx-rearmed core
+    'crash3':     'RunAddon(game.libretro.pcsx-rearmed,/storage/roms/psx/Crash Bandicoot 3 - Warped (USA).chd)',
+    'ctr':        'RunAddon(game.libretro.pcsx-rearmed,/storage/roms/psx/Crash Team Racing (USA).chd)',
+    'spyro2':     'RunAddon(game.libretro.pcsx-rearmed,/storage/roms/psx/Spyro 2 - Riptos Rage (USA).chd)',
+    'tekken3':    'RunAddon(game.libretro.pcsx-rearmed,/storage/roms/psx/Tekken 3 (USA).chd)',
+    'thps2':      'RunAddon(game.libretro.pcsx-rearmed,/storage/roms/psx/Tony Hawks Pro Skater 2 (USA).chd)',
+    # N64 via sideloaded RetroArch (bypasses broken Kodi game.libretro shim).
+    # First arg is core name, second is ROM path. /storage/retroarch/launch.sh stops Kodi,
+    # runs retroarch fullscreen on KMS, restores Kodi on exit.
+    'sm64':       ['/storage/retroarch/launch.sh', 'mupen64plus_next',
+                   '/storage/roms/n64/Super Mario 64 (USA).z64'],
+}
+
+key = sys.argv[1] if len(sys.argv) > 1 else 'cannonball'
+cmd = TARGETS.get(key)
+if cmd is None:
+    xbmc.log('script.launcher.gnet: unknown target: %s' % key, xbmc.LOGERROR)
+elif isinstance(cmd, list):
+    # External script: must escape kodi.service cgroup, otherwise `systemctl stop kodi`
+    # in the script kills the script itself. systemd-run creates a transient
+    # *service* unit under system.slice (not kodi.service), so the script survives
+    # Kodi shutdown. --collect cleans up the unit when it exits.
+    full_cmd = ['systemd-run', '--no-block', '--collect',
+                '--unit=retroarch-launcher',
+                '--working-directory=/storage/retroarch'] + cmd
+    xbmc.log('script.launcher.gnet: systemd-run %s' % ' '.join(full_cmd), xbmc.LOGINFO)
+    subprocess.Popen(full_cmd, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     close_fds=True, start_new_session=True)
+else:
+    xbmc.executebuiltin(cmd)

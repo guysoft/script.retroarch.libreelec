@@ -1,0 +1,39 @@
+# Recipe for assembling the script.retroarch.libreelec addon.
+# Source of truth for upstream binaries. CI consumes this.
+# Bump the lakka_release block to update RetroArch + cores.
+
+lakka_release:
+  tag: v6.1
+  # The Pi 4 standard image (also works on Pi 5 because cores are aarch64).
+  # We extract usr/bin/retroarch + usr/lib/* + usr/lib/libretro/<core>.so
+  # + etc/retroarch-joypad-autoconfig/ from the SquashFS inside this tar.
+  tar_url: https://github.com/libretro/Lakka-LibreELEC/releases/download/v6.1/Lakka-RPi4.aarch64-6.1.tar
+  tar_sha256_url: https://github.com/libretro/Lakka-LibreELEC/releases/download/v6.1/Lakka-RPi4.aarch64-6.1.tar.sha256
+  # tar contents: <release>/target/{KERNEL,SYSTEM,...}
+  # SYSTEM is a SquashFS we unpack with unsquashfs.
+  inner_tar_dir: Lakka-RPi4.aarch64-6.1
+
+# Cores to extract from the SquashFS and bundle.
+# Path inside the SquashFS is usr/lib/libretro/<name>.so
+cores:
+  - mupen64plus_next
+
+# Files to copy from the SquashFS rootfs into the addon's runtime/ tree.
+# Paths are SquashFS-relative source -> addon runtime/ destination.
+runtime_paths:
+  - src: usr/bin/retroarch
+    dst: bin/retroarch
+  - src: usr/lib
+    dst: lib
+    type: dir
+    # We strip a few obvious un-needed subtrees to keep the bundle small.
+    excludes:
+      - locale
+      - python*
+      - perl*
+      - terminfo
+      - X11
+      - kbd
+  - src: etc/retroarch-joypad-autoconfig
+    dst: etc/retroarch-joypad-autoconfig
+    type: dir
